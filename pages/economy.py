@@ -15,7 +15,7 @@ from datetime import datetime
 from plotly.subplots import make_subplots
 import world_trade_data as wits
 import data_cache
-from plotting import wb_scatter, hist, world_bank_plot, abs_change, abs_change_scatter, map, indicator_plot, indicator_header, indicator_extra, indicator_row, log_toggle, controls_row
+from plotting import wb_scatter, hist, world_bank_plot, abs_change, abs_change_scatter, map, indicator_plot, indicator_header, indicator_extra, indicator_row, log_toggle, controls_row, section_tabs
 
 
 dash.register_page(__name__, title = "Economy", name = "Economy")
@@ -26,12 +26,7 @@ countries_list = [country.name for country in list(pycountry.countries)]
 countries_list_no_wld = [country.name for country in list(pycountry.countries) if country.name != "World"]
 
 layout = html.Div([
-    html.Div([
-        html.Div(dcc.Link("Health", href="/", style={"text-decoration" : "none"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%"}),
-        html.Div(dcc.Link("Economy", href = dash.page_registry['pages.economy']['path'], style={"text-decoration" : "none", "color" : "white"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%", "background-color" : "orange"}),
-        html.Div(dcc.Link("Social", href= "/social", style={"text-decoration" : "none"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%"}),
-        html.Div(dcc.Link("Environment", href="/environment", style={"text-decoration" : "none"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%"}),
-    ], style = {"width" : "100%", "display" : "flex", "flex_direction" : "row", "height" : "25%"}),
+    section_tabs("Economy"),
     html.Br(),
     html.Br(),
     html.H1("GDP, productivity, inflation, and unemployment", style = {"font-family" : "Verdana, Arial", "color" : "navy"}),

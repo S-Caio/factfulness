@@ -13,6 +13,9 @@ import dash_daq as daq
 import dash_bootstrap_components as dbc
 import logging
 import data_cache
+import flask
+from urllib.parse import urlparse
+import theme
 from plotting import wb_scatter, hist, world_bank_plot, abs_change, abs_change_scatter, map, indicator_plot, INDICATOR_HEADER_TYPE, INDICATOR_TOGGLE_TYPE, INDICATOR_EXTRA_TYPE, indicator_header_text, indicator_group_state
 
 # Configure app
@@ -32,9 +35,12 @@ if pycountry.countries.get(alpha_3="WLD") is None:
     pycountry.countries.add_entry(alpha_2="WD", alpha_3="WLD", name="World", numeric="926")
 countries_list = [country.name for country in list(pycountry.countries)]
 
-app.layout = html.Div([
+def classic_layout():
+    """The original site layout, kept as it was (reachable via the 'Classic look' switch)."""
+    return html.Div([
     dbc.NavbarSimple(
     children=[
+        dbc.NavItem(html.A("✨ New look", href="/theme/modern", className="nav-link")),
         dbc.NavItem(dbc.NavLink("About", href="/about")),
         dbc.DropdownMenu(
             children=[
@@ -43,6 +49,7 @@ app.layout = html.Div([
                 dbc.DropdownMenuItem("Economy", href="/economy"),
                 dbc.DropdownMenuItem("Social", href="/social"),
                 dbc.DropdownMenuItem("Environment", href="/environment"),
+                dbc.DropdownMenuItem("Lab", href="/lab"),
             ],
             nav=True,
             in_navbar=True,
@@ -106,10 +113,94 @@ app.layout = html.Div([
         html.Center([
         html.P("All data comes from the World Bank", style={"color" : "white", "font-family" : 'Verdana, Arial', "text-align" : "center"}),
         html.P(f"Made by Caio Simon", style={"color" : "white", "font-family" : 'Verdana, Arial',"text-align" : "center"}),
-        html.P([html.A("Email", href="mailto:caio.simon@student.uva.nl"),"      ", html.A("LinkedIn", href = "https://www.linkedin.com/in/caio-simon-109732231/")], style={"color" : "white", "font-family" : 'Verdana, Arial', "text-align" : "center"}),
+        html.P([html.A("Email", href="mailto:cs67685@student.uni-lj.si"),"      ", html.A("LinkedIn", href = "https://www.linkedin.com/in/caio-simon-109732231/")], style={"color" : "white", "font-family" : 'Verdana, Arial', "text-align" : "center"}),
     ])
     ], style={"background-color" : "navy", "width" : "99%", "padding" : "0.5%"})
 ])
+
+
+def modern_layout():
+    """The redesigned shell. Same component ids as classic_layout, so the callbacks serve both."""
+    return html.Div([
+        html.Header(html.Div([
+            dcc.Link([html.Span(className="fx-brand-dot"), "Factfulness"], href="/", className="fx-brand"),
+            html.Nav([
+                dcc.Link("About", href="/about", className="fx-nav-link"),
+                html.A("Classic look", href="/theme/classic", className="fx-theme-switch",
+                       title="Switch back to the original design"),
+            ], className="fx-nav"),
+        ], className="fx-container fx-header-inner"), className="fx-header"),
+
+        html.Div(html.Div([
+            dcc.Dropdown(
+                countries_list,
+                value=["World"],
+                id='countries',
+                multi=True,
+                placeholder="Select countries to compare",
+                className="fx-country-select",
+            ),
+            dbc.Button("?", id="simple-toast-toggle", n_clicks=0, className="fx-help",
+                       title="How to use"),
+            dbc.Toast(
+                "Pick countries to compare. Change indicators follow the first country.",
+                id="simple-toast",
+                header="How to use",
+                is_open=False,
+                dismissable=True,
+                className="fx-toast",
+            ),
+        ], className="fx-container fx-picker"), className="fx-picker-bar"),
+
+        html.Main(dash.page_container, className="fx-container fx-main"),
+
+        html.Footer(html.Div([
+            html.Span("Data: World Bank"),
+            html.Span("Made by Caio Simon"),
+            html.A("Email", href="mailto:caio.simon@student.uva.nl"),
+            html.A("LinkedIn", href="https://www.linkedin.com/in/caio-simon-109732231/"),
+        ], className="fx-container fx-footer-inner"), className="fx-footer"),
+    ], className="fx-modern")
+
+
+def serve_layout():
+    return modern_layout() if theme.is_modern() else classic_layout()
+
+
+app.layout = serve_layout
+app.title = "Factfulness Dashboard"
+
+# Phones only lay the page out at device width with a viewport tag. The modern theme is built
+# for that; the classic one is served as it always was (zoomed-out desktop page).
+_VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">'
+_interpolate_index = app.interpolate_index
+
+
+def _themed_index(**kwargs):
+    if theme.is_modern():
+        kwargs["metas"] = _VIEWPORT + kwargs.get("metas", "")
+    return _interpolate_index(**kwargs)
+
+
+app.interpolate_index = _themed_index
+
+# Every page is written in the classic style; visitors on the modern theme get a converted copy
+for _page in dash.page_registry.values():
+    _page["layout"] = theme.themed_page(_page["layout"])
+
+
+@app.server.route("/theme/<name>")
+def set_theme(name):
+    """Remember the visitor's theme in a cookie and send them back to the page they were on."""
+    referrer = urlparse(flask.request.referrer or "")
+    same_site = referrer.netloc == flask.request.host
+    back = (referrer.path or "/") if same_site else "/"
+    if same_site and referrer.query:
+        back += "?" + referrer.query
+    response = flask.redirect(back)
+    if name in theme.THEMES:
+        response.set_cookie(theme.COOKIE, name, max_age=365 * 24 * 3600, samesite="Lax")
+    return response
 
 @app.callback(
     Output("simple-toast", "is_open"),

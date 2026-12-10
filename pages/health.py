@@ -12,7 +12,7 @@ import pycountry
 import math
 import dash_daq as daq
 import dash_bootstrap_components as dbc
-from plotting import wb_scatter, hist, world_bank_plot, abs_change, abs_change_scatter, map, indicator_plot, indicator_header, indicator_extra, indicator_row
+from plotting import wb_scatter, hist, world_bank_plot, abs_change, abs_change_scatter, map, indicator_plot, indicator_header, indicator_extra, indicator_row, section_tabs
 
 
 dash.register_page(__name__, path = "/", title = "Health", name = "Health")
@@ -21,12 +21,7 @@ countries_list_no_wld = [country.name for country in list(pycountry.countries) i
 
 
 layout = html.Div([
-    html.Div([
-        html.Div(dcc.Link("Health", href="/", style={"text-decoration" : "none", "color" : "white"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%", "background-color" : "orange"}),
-        html.Div(dcc.Link("Economy", href = dash.page_registry['pages.economy']['path'], style={"text-decoration" : "none"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%"}),
-        html.Div(dcc.Link("Social", href= "/social", style={"text-decoration" : "none"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%"}),
-        html.Div(dcc.Link("Environment", href="/environment", style={"text-decoration" : "none"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%"}),
-    ], style = {"width" : "100%", "display" : "flex", "flex_direction" : "row", "height" : "25%"}),
+    section_tabs("Health"),
     html.Br(),
     html.Br(),
     html.H1("Life expectancy", style = {"font-family" : "Verdana, Arial", "color" : "navy"}),
@@ -88,7 +83,7 @@ layout = html.Div([
     html.Br(),
     dcc.Loading(
     html.Div([dcc.Graph(id='life_GDP_graphic'), 
-              daq.ToggleSwitch(id = "change_life", value = True, label = "Life expectancy | Change in life expectancy", labelPosition = "top", style = {"font-family" : "Verdana, Arial"})], 
+              daq.ToggleSwitch(id = "change_life", value = True, label = "Levels | Change over 20 years", labelPosition = "top", style = {"font-family" : "Verdana, Arial"})],
               style = {'border' : '1px solid black'}),
               type = "cube")
 ])
@@ -220,9 +215,10 @@ def indicator_overweight(countries):
 )
 def life_GDP_plot(countries, change_life):
     if change_life == True:
-        fig = wb_scatter("NY.GDP.PCAP.PP.KD", "SP.DYN.LE00.IN", countries, 
-            "Change in life expectancy in last 20 years vs GDP per capita (PPP adjusted)", y_name = "Change in life expectancy (20 years)", 
-            x_name = "GDP per capita, PPP adjusted", change_graph = True)
+        fig = wb_scatter("NY.GDP.PCAP.PP.KD", "SP.DYN.LE00.IN", countries,
+            "Change in life expectancy vs change in GDP per capita (PPP adjusted), last 20 years", y_name = "Change in life expectancy (years)",
+            x_name = "Change in GDP per capita (%)", change_graph = True, change_x = True, pct_x = True,
+            log_x = True)  # starts on log x: a few booms (e.g. Guyana, +800%) squash everyone else
     else:
         fig = wb_scatter("NY.GDP.PCAP.PP.KD", "SP.DYN.LE00.IN", countries, 
             "Life expectancy vs GDP per capita (PPP adjusted)", y_name = "Life expectancy", 

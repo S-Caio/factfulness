@@ -1,4 +1,5 @@
 from functools import lru_cache
+import re
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -8,6 +9,7 @@ import requests
 from dash import dcc, html
 
 import data_cache
+import theme
 
 if pycountry.countries.get(alpha_3="WLD") is None:
     pycountry.countries.add_entry(alpha_2="WD", alpha_3="WLD", name="World", numeric="926")
@@ -223,6 +225,7 @@ def mean(countries, series, diff=20, db=2, geometric=False):
     return round(float(value), 2), years
 
 
+@theme.themed
 def world_bank_plot(
     countries,
     times_series,
@@ -443,6 +446,23 @@ def log_toggle(id):
     )
 
 
+SECTIONS = [("Health", "/"), ("Economy", "/economy"), ("Social", "/social"),
+            ("Environment", "/environment"), ("Lab", "/lab")]
+
+
+def section_tabs(active):
+    """The row of section tabs at the top of each page (classic style; theme.py restyles it)."""
+    width = f"{100 / len(SECTIONS):g}%"
+    tabs = []
+    for name, href in SECTIONS:
+        on = name == active
+        link_style = {"text-decoration": "none", **({"color": "white"} if on else {})}
+        box_style = {"font-family": "Verdana, Arial", "border": "1px solid black", "width": width,
+                     "text-align": "center", "padding": "1%", **({"background-color": "orange"} if on else {})}
+        tabs.append(html.Div(dcc.Link(name, href=href, style=link_style), style=box_style))
+    return html.Div(tabs, style={"width": "100%", "display": "flex", "flex_direction": "row", "height": "25%"})
+
+
 def controls_row(*children):
     """Lay a chart's controls out on one line, e.g. the Trend/Histogram/Map choice and a log_toggle."""
     return html.Div(
@@ -567,6 +587,18 @@ def _other_country_rows(name, others):
         if isinstance(figures, go.Figure):
             figures = [figures]
         width = f"{100 / len(figures)}%"
+        if theme.is_modern():
+            rows.append(
+                html.Div(
+                    [
+                        html.Div(["Indicators for: ", html.B(country)], className="fx-ind-header"),
+                        html.Div([html.Div(dcc.Graph(figure=fig), className="fx-ind-cell") for fig in figures],
+                                 className="fx-ind-row"),
+                    ],
+                    className="fx-ind-extra",
+                )
+            )
+            continue
         rows.append(
             html.Div(
                 [
@@ -594,6 +626,7 @@ def _average_title(title, years, diff):
     return span
 
 
+@theme.themed
 def indicator_plot(
     countries,
     measure,
@@ -680,6 +713,7 @@ def abs_change_scatter(data_series, diff=20, pct=False, db=2):
     return change
 
 
+@theme.themed
 def wb_scatter(
     x_series,
     y_series,
@@ -695,25 +729,40 @@ def wb_scatter(
     db=2,
     x_db=None,
     y_db=None,
+    change_x=False,
+    pct_x=False,
 ):
-    """Cross-country scatter plot comparing two World Bank indicators."""
+    """Cross-country scatter plot comparing two World Bank indicators.
+
+    change_graph=True plots y as its change over ~20 years (pct=True: % change);
+    change_x=True does the same for x (pct_x=True: % change).
+    log_x / log_y only set the starting scale: every scatter gets "Log x axis" /
+    "Log y axis" checkboxes in the browser (assets/scatter_log.js). An axis with zero or
+    negative values (e.g. a fall in life expectancy) uses a symmetric log scale, so no
+    country disappears from the chart.
+    """
     x_db = db if x_db is None else x_db
     y_db = db if y_db is None else y_db
     countries = _normalize_countries(countries)
     selected_codes = {code for c in countries if (code := _country_to_alpha3(c))}
 
     try:
-        x_data = _fetch_df(
-            x_series,
-            economy="all",
-            mrnev=1 if mrv in (None, 1) else None,
-            mrv=None if mrv in (None, 1) else mrv,
-            labels=True,
-            skip_aggs=True,
-            index="economy",
-            columns="series",
-            db=x_db,
-        ).reset_index()
+        if change_x:
+            x_data = abs_change_scatter(x_series, pct=pct_x, diff=20, db=x_db).rename(x_series).reset_index()
+            names = data_cache.get_economies()["name"]
+            x_data.insert(1, "Country", names.reindex(x_data["economy"]).values)
+        else:
+            x_data = _fetch_df(
+                x_series,
+                economy="all",
+                mrnev=1 if mrv in (None, 1) else None,
+                mrv=None if mrv in (None, 1) else mrv,
+                labels=True,
+                skip_aggs=True,
+                index="economy",
+                columns="series",
+                db=x_db,
+            ).reset_index()
 
         if not change_graph:
             y_data = _fetch_df(
@@ -743,11 +792,6 @@ def wb_scatter(
     merged_data[y_col] = pd.to_numeric(merged_data[y_col], errors="coerce")
     merged_data = merged_data.dropna(subset=[x_series, y_col])
 
-    if log_x:
-        merged_data = merged_data[merged_data[x_series] > 0]
-    if log_y:
-        merged_data = merged_data[merged_data[y_col] > 0]
-
     if merged_data.empty:
         return _empty_figure(title=title, message="No valid data points to display")
 
@@ -764,6 +808,7 @@ def wb_scatter(
 
     hovertemplate = "<b>%{text}</b><br>x: %{customdata[0]}<br>y: %{customdata[1]}<extra></extra>"
 
+    other_marker, selected_marker = theme.scatter_colors()
     fig = go.Figure()
     if not not_selected.empty:
         fig.add_trace(
@@ -774,7 +819,7 @@ def wb_scatter(
                 name="Other countries",
                 text=not_selected["Country"],
                 customdata=hover_data(not_selected),
-                marker=dict(color="navy", size=10, opacity=0.5),
+                marker=other_marker,
                 hovertemplate=hovertemplate,
             )
         )
@@ -787,25 +832,98 @@ def wb_scatter(
                 name="Selected",
                 text=selected["Country"],
                 customdata=hover_data(selected),
-                marker=dict(color="orange", size=16, opacity=0.95, line=dict(width=1.5, color="black")),
+                marker=selected_marker,
                 hovertemplate=hovertemplate,
             )
         )
 
-    if log_x:
-        fig.update_xaxes(type="log")
-    if log_y:
-        fig.update_yaxes(type="log")
-
+    groups = [df for df in (not_selected, selected) if not df.empty]   # same order as the traces
+    log_axes = {
+        "x": _scatter_log_axis([df[x_series] for df in groups], x_name, log_x),
+        "y": _scatter_log_axis([df[y_col] for df in groups], y_name, log_y),
+    }
     fig.update_layout(
         title=title or "",
-        yaxis_title=y_name,
-        xaxis_title=x_name,
+        yaxis_title=log_axes["y"]["title"],
+        xaxis_title=log_axes["x"]["title"],
         hoverlabel=HOVERLABEL,
+        # Picked up by assets/scatter_log.js, which adds the "Log x axis" / "Log y axis" checkboxes
+        meta={"log_axes": log_axes},
     )
+    for axis, spec in log_axes.items():
+        if spec["on"]:
+            _apply_scatter_log(fig, axis, spec)
+
+    # Dashed zero lines on axes that show change, to split growth from decline.
+    # 0 stays at 0 under the symmetric log scale; a plain log axis (all values positive)
+    # has no zero, so it gets no line.
+    zero_line = dict(line_dash="dash", line_width=1.5, line_color="#8a8f98", layer="below")
+    if change_x and log_axes["x"]["mode"] != "log":
+        fig.add_vline(x=0, **zero_line)
+    if change_graph and log_axes["y"]["mode"] != "log":
+        fig.add_hline(y=0, **zero_line)
     return fig
 
 
+_LOG_SUFFIX = re.compile(r"\s*\((symmetric )?log scale\)\s*$")
+
+
+def _scatter_log_axis(columns, name, start_on, animated=False):
+    """Linear and log versions of one scatter axis, for the browser-side log toggle.
+
+    `columns` holds that axis's values per trace. A plain log axis is used when every
+    value is positive; otherwise a symmetric log scale (values transformed here, ticks
+    labelled in real units), since a log axis would silently drop zero/negative points.
+
+    animated=True is for figures with animation frames (the Lab's year slider): `columns`
+    then holds the values of every frame, the axis gets a fixed range in both scales (so
+    it doesn't jump between years), and there is no symmetric log scale, because it
+    rewrites the data and the frames would undo that.
+    """
+    base = _LOG_SUFFIX.sub("", name or "")
+    linear = [[float(v) for v in col] for col in columns]
+    values = np.concatenate([np.asarray(col, dtype=float) for col in linear]) if linear else np.array([])
+    values = values[np.isfinite(values)]
+    spec = {"on": bool(start_on), "base": base, "linear": linear, "title": base}
+    if animated and values.size:
+        lo, hi = values.min(), values.max()
+        pad = (hi - lo) * 0.05 or abs(hi) * 0.05 or 1
+        spec["range_linear"] = [max(lo - pad, 0) if lo >= 0 else lo - pad, hi + pad]   # no negative axis for positive data
+        spec["linear"] = [[]]   # the frames hold the data; the toggle only changes the axis
+    # Animated: a plain log axis is fine with zeros (e.g. CO2 per person) - those few points
+    # just can't be drawn while log is on - but not with negatives
+    log_ok = (values >= 0).all() and (values > 0).any() if animated else (values > 0).all()
+    if values.size == 0 or np.abs(values).max() == 0 or (animated and not log_ok):
+        spec["mode"] = "none"   # nothing (or, when animated, no plain log scale) to offer
+        spec["on"] = False
+    elif log_ok:
+        spec.update(mode="log", label="log scale")
+        if animated:
+            positive = values[values > 0]
+            lo, hi = np.log10(positive.min()), np.log10(positive.max())
+            pad = (hi - lo) * 0.05 or 0.1
+            spec["range_log"] = [lo - pad, hi + pad]
+    else:
+        sym = _symlog_axis(values)
+        spec.update(mode="symlog", label="symmetric log scale",
+                    values=[sym["transform"](col).tolist() for col in linear],
+                    tickvals=sym["tickvals"], ticktext=sym["ticktext"])
+    return spec
+
+
+def _apply_scatter_log(fig, axis, spec):
+    """Server-side twin of assets/scatter_log.js, for charts that start on a log scale."""
+    title = f"{spec['base']} ({spec['label']})" if spec["base"] else ""
+    update_axis = fig.update_xaxes if axis == "x" else fig.update_yaxes
+    if spec["mode"] == "log":
+        update_axis(type="log", title_text=title, **({"range": spec["range_log"]} if "range_log" in spec else {}))
+    else:
+        for trace, vals in zip(fig.data, spec["values"]):
+            setattr(trace, axis, vals)
+        update_axis(tickvals=spec["tickvals"], ticktext=spec["ticktext"], title_text=title)
+
+
+@theme.themed
 def map(series, title=None, log=False, db=2, mrv=1):
     """Choropleth world map for the most recent available values of a series.
 
@@ -859,6 +977,7 @@ def map(series, title=None, log=False, db=2, mrv=1):
     return fig
 
 
+@theme.themed
 def hist(series, countries=None, title=None, series_name=None, log_x=False, db=2, mrv=1, bins=None):
     """Cross-country distribution histogram highlighting selected countries' percentiles."""
     countries = _normalize_countries(countries)
@@ -977,6 +1096,7 @@ def _wgi_selection(countries, years):
     return pairs, years
 
 
+@theme.themed
 def wgi_bars(countries, years, show_ci=True):
     """Grouped bars of the six WGI governance scores (0-100): one group per country,
     one bar per dimension, one panel (facet) per selected year."""
@@ -1105,6 +1225,7 @@ def _wbl_frame(codes):
     return pd.DataFrame(rows)
 
 
+@theme.themed
 def wbl_bars(countries):
     """Grouped bars: one group per country, one bar per WBL pillar (0-100); hover lists the ten topics."""
     title = "Women, Business and the Law (0-100, higher is better)"
@@ -1176,3 +1297,392 @@ def wbl_table(countries):
                                 + [html.Td(fmt(r[t]), style=cell) for t, _ in WBL_TOPICS]))
     return html.Table([html.Thead(html.Tr(header)), html.Tbody(rows)],
                       style={"font-family": "Verdana, Arial", "font-size": "0.8rem", "border-collapse": "collapse"})
+
+
+# ---------------------------------------------------------------------------
+# Lab: build-your-own scatter plot (pages/lab.py)
+# ---------------------------------------------------------------------------
+
+# (topic, label, short name for titles and hover, series code, database, start on a log axis)
+_LAB_CATALOG = [
+    ("Economy", "GDP per capita, PPP (constant 2021 international $)", "GDP per capita (PPP)", "NY.GDP.PCAP.PP.KD", 2, True),
+    ("Economy", "GDP per capita (current US$)", "GDP per capita (US$)", "NY.GDP.PCAP.CD", 2, True),
+    ("Economy", "GDP (current US$)", "GDP (US$)", "NY.GDP.MKTP.CD", 2, True),
+    ("Economy", "Labour productivity: GDP per person employed (2021 PPP $)", "GDP per worker", "SL.GDP.PCAP.EM.KD", 2, True),
+    ("Economy", "Inflation, consumer prices (annual %)", "Inflation", "FP.CPI.TOTL.ZG", 2, False),
+    ("Economy", "Unemployment (% of labour force)", "Unemployment", "SL.UEM.TOTL.ZS", 2, False),
+    ("Economy", "Central government debt (% of GDP)", "Government debt", "GC.DOD.TOTL.GD.ZS", 2, False),
+    ("Economy", "Government expenditure (% of GDP, IMF)", "Government expenditure", "GOV.EXP.GDP", data_cache.EXTERNAL_DB, False),
+    ("Economy", "Long-term government bond yield (%)", "Bond yield", "GOV.BOND.YLD.LT", data_cache.EXTERNAL_DB, False),
+    ("Economy", "Current account balance (US$)", "Current account", "BN.CAB.XOKA.CD", 2, False),
+    ("Economy", "Gini index (inequality, 0-100)", "Gini index", "SI.POV.GINI", 2, False),
+    ("Economy", "Poverty: living on < $8.30 a day (% of population)", "Poverty ($8.30/day)", "SI.POV.UMIC", 2, False),
+    ("Health", "Life expectancy at birth (years)", "Life expectancy", "SP.DYN.LE00.IN", 2, False),
+    ("Health", "Under-5 mortality (per 1,000 live births)", "Child mortality", "SH.DYN.MORT", 2, True),
+    ("Health", "Undernourishment (% of population)", "Undernourishment", "SN.ITK.DEFC.ZS", 2, False),
+    ("Health", "Overweight adults (% of population)", "Overweight adults", "SH.STA.OWAD.ZS", 14, False),
+    ("Health", "Measles immunisation (% of children 12-23 months)", "Measles immunisation", "SH.IMM.MEAS", 2, False),
+    ("Health", "DPT immunisation (% of children 12-23 months)", "DPT immunisation", "SH.IMM.IDPT", 2, False),
+    ("Social", "Population", "Population", "SP.POP.TOTL", 2, True),
+    ("Social", "Fertility rate (births per woman)", "Fertility rate", "SP.DYN.TFRT.IN", 2, False),
+    ("Social", "Old-age dependency (65+ per 100 working-age people)", "Old-age dependency", "SP.POP.DPND.OL", 2, False),
+    ("Social", "Learning-adjusted years of schooling", "Learning-adjusted schooling", "HD.HCI.LAYS", 63, False),
+    ("Social", "Upper secondary completion (% of population 25+)", "Upper secondary completion", "SE.SEC.CUAT.UP.ZS", 2, False),
+    ("Social", "Government spending on education (% of GDP)", "Education spending", "SE.XPD.TOTL.GD.ZS", 2, False),
+    ("Social", "Access to safely managed sanitation (% of population)", "Sanitation access", "SH.STA.SMSS.ZS", 2, False),
+    ("Social", "Access to electricity (% of population)", "Electricity access", "EG.ELC.ACCS.ZS", 2, False),
+    ("Social", "Women in national parliament (% of seats)", "Women in parliament", "SG.GEN.PARL.ZS", 2, False),
+    ("Social", "Women in wage employment (% of female employment)", "Women in wage work", "SL.EMP.WORK.FE.ZS", 14, False),
+    ("Social", "Women, Business and the Law: legal framework (0-100)", "Women's legal rights", "GD_WBL_OVL_LAW", 2, False),
+    *[("Governance", f"Governance: {label} (0-100)", label, f"GOV_WGI_{dim}.SC", WGI_DB, False)
+      for dim, label, _ in WGI_DIMENSIONS],
+    ("Environment", "CO2 emissions (Mt CO2e)", "CO2 emissions", "EN.GHG.CO2.MT.CE.AR5", 2, True),
+    ("Environment", "CO2 emissions per person (t CO2e)", "CO2 per person", "EN.GHG.CO2.PC.CE.AR5", 2, True),
+    ("Environment", "Methane emissions (Mt CO2e)", "Methane emissions", "EN.GHG.CH4.MT.CE.AR5", 2, True),
+    ("Environment", "Renewable electricity (% of electricity output)", "Renewable electricity", "EG.ELC.RNEW.ZS", 2, False),
+    ("Environment", "Forest area (% of land area)", "Forest area", "AG.LND.FRST.ZS", 2, False),
+    ("Environment", "Air pollution: PM2.5 above WHO guideline (% of population)", "PM2.5 exposure", "EN.ATM.PM25.MC.ZS", 2, False),
+    ("Environment", "Protected areas (% of territory)", "Protected areas", "ER.PTD.TOTL.ZS", 2, False),
+]
+LAB_INDICATORS = {
+    f"{code}|{db}": dict(topic=topic, label=label, short=short, code=code, db=db, log=log)
+    for topic, label, short, code, db, log in _LAB_CATALOG
+}
+LAB_GROUPINGS = {"region": "Region", "income": "Income group"}
+LAB_DEFAULTS = dict(x="NY.GDP.PCAP.PP.KD|2", y="SP.DYN.LE00.IN|2", size="SP.POP.TOTL|2", colour="region")
+
+_INCOME_ORDER = ["Low income", "Lower middle income", "Upper middle income", "High income"]
+_INCOME_COLORS = ["#fdba74", "#f97316", "#c2410c", "#7c2d12"]   # light -> dark: ordered groups
+_REGION_SHORT = {"Middle East, North Africa, Afghanistan & Pakistan": "Middle East & North Africa"}
+
+
+def lab_indicator_options():
+    """Dropdown options for every Lab indicator, labelled 'Topic · Indicator'."""
+    return [{"label": f"{v['topic']} · {v['label']}", "value": k} for k, v in LAB_INDICATORS.items()]
+
+
+def _lab_values(key, year):
+    """One indicator per economy: its latest value (year='latest') or the value in `year`."""
+    ind = LAB_INDICATORS[key]
+    data = data_cache.get_series(ind["code"], ind["db"]).dropna(subset=["value"])
+    if year == "latest":
+        data = data.sort_values("year").groupby("economy").tail(1)
+    else:
+        data = data[data["year"] == int(year)]
+    return data.set_index("economy")["value"]
+
+
+@theme.themed
+def lab_scatter(x_key, y_key, size_key=None, colour_key=None, year="latest", countries=None):
+    """Scatter of any two Lab indicators across countries. Dot size can show a third
+    indicator; colour shows region, income group or a fourth indicator. Countries picked
+    in the country selector are ringed and named.
+
+    year="animate" gives every year at once, with a slider and play button (lab_animation)."""
+    if year == "animate":
+        return lab_animation(x_key, y_key, size_key, colour_key, countries)
+    xi, yi = LAB_INDICATORS[x_key], LAB_INDICATORS[y_key]
+    size_i = LAB_INDICATORS.get(size_key)
+    colour_i = LAB_INDICATORS.get(colour_key)
+    title = f"{yi['short']} vs {xi['short']}"
+    try:
+        eco = data_cache.get_economies()
+        df = pd.DataFrame({"x": _lab_values(x_key, year), "y": _lab_values(y_key, year)})
+        size = _lab_values(size_key, year) if size_i else None
+        colour = _lab_values(colour_key, year) if colour_i else None
+    except (data_cache.WorldBankAPIError, requests.RequestException, ValueError, KeyError):
+        return _empty_figure(title=title, message="Unable to load data right now", height=640)
+
+    df = df[df.index.isin(eco.index[~eco["aggregate"]])].dropna()
+    if df.empty:
+        when = "" if year == "latest" else f" in {year}"
+        return _empty_figure(title=title, message=f"No country has data on both indicators{when}", height=640)
+    df["name"] = eco["name"].reindex(df.index)
+    for col in ("region", "income"):
+        df[col] = eco[col].reindex(df.index).fillna("Unknown") if col in eco.columns else "Unknown"
+    df["region"] = df["region"].replace(_REGION_SHORT)
+
+    # Dot size: area proportional to the value; countries without one get a small dot
+    df["size_val"] = size.reindex(df.index) if size is not None else np.nan
+    if size is not None and (df["size_val"] > 0).any():
+        scaled = 7 + 38 * np.sqrt(df["size_val"].clip(lower=0) / df["size_val"].max())
+        df["size_px"] = scaled.fillna(5)
+    else:
+        df["size_px"] = 10.0
+    df = df.sort_values("size_px", ascending=False)   # small dots drawn last, on top
+
+    df["colour_val"] = colour.reindex(df.index) if colour is not None else np.nan
+    fmt = lambda v: "–" if pd.isna(v) else _short_number(v)
+    custom_cols = [df["x"].map(fmt), df["y"].map(fmt), df["size_val"].map(fmt)]
+    if colour_i:
+        custom_cols.append(df["colour_val"].map(fmt))
+    elif colour_key in LAB_GROUPINGS:
+        custom_cols.append(df[colour_key])
+    df["custom"] = list(zip(*custom_cols))
+    hover = f"<b>%{{text}}</b><br>{xi['short']}: %{{customdata[0]}}<br>{yi['short']}: %{{customdata[1]}}"
+    if size_i:
+        hover += f"<br>{size_i['short']}: %{{customdata[2]}}"
+    if colour_i:
+        hover += f"<br>{colour_i['short']}: %{{customdata[3]}}"
+    elif colour_key in LAB_GROUPINGS:
+        hover += f"<br>{LAB_GROUPINGS[colour_key]}: %{{customdata[3]}}"
+    hover += "<extra></extra>"
+
+    def dots(sub, name, **marker):
+        return go.Scatter(
+            x=sub["x"], y=sub["y"], mode="markers", name=name, text=sub["name"],
+            customdata=list(sub["custom"]), hovertemplate=hover,
+            marker=dict(size=list(sub["size_px"]), sizemode="diameter", opacity=0.8,
+                        line=dict(width=0.6, color="white"), **marker),
+        )
+
+    traces = []
+    if colour_key == "region":
+        for region in sorted(df["region"].unique()):
+            traces.append(dots(df[df["region"] == region], region))
+    elif colour_key == "income":
+        order = [g for g in _INCOME_ORDER if g in set(df["income"])] + sorted(set(df["income"]) - set(_INCOME_ORDER))
+        for group in order:
+            col = _INCOME_COLORS[_INCOME_ORDER.index(group)] if group in _INCOME_ORDER else "#b8bcc4"
+            traces.append(dots(df[df["income"] == group], group, color=col))
+    elif colour_i:
+        has = df["colour_val"].notna()
+        if has.any():
+            vals = df.loc[has, "colour_val"]
+            colorbar = dict(title=dict(text=colour_i["short"], side="right", font=dict(size=12)), orientation="h",
+                            yref="container", y=0.03, yanchor="bottom", len=0.6, thickness=12)
+            colour_kw = dict(colorscale=theme.SEQUENTIAL if theme.is_modern() else "Viridis")
+            log_scale = _log_scale(vals) if colour_i["log"] and (vals > 0).all() else None
+            if log_scale:
+                # Skewed indicator (e.g. CO2 per person): colour by order of magnitude, label in real units
+                colour_kw.update(color=list(log_scale["transform"](vals)))
+                colorbar.update(tickvals=log_scale["tickvals"], ticktext=log_scale["ticktext"])
+            else:
+                # Clip the scale to the 2nd-98th percentile so a single outlier can't wash out the rest
+                colour_kw.update(color=list(vals), cmin=float(vals.quantile(0.02)), cmax=float(vals.quantile(0.98)))
+            traces.append(dots(df[has], colour_i["short"], colorbar=colorbar, **colour_kw))
+        if (~has).any():
+            traces.append(dots(df[~has], f"No data: {colour_i['short']}", color="#b8bcc4"))
+    else:
+        traces.append(dots(df, "Countries", color=theme.ORANGE if theme.is_modern() else None))
+
+    selected_codes = {code for c in _normalize_countries(countries) if (code := _country_to_alpha3(c))}
+    sel = df[df.index.isin(selected_codes)]
+    if not sel.empty:
+        traces.append(go.Scatter(
+            x=sel["x"], y=sel["y"], mode="markers+text", text=sel["name"], textposition="top center",
+            textfont=dict(size=12), hoverinfo="skip", showlegend=False, name="Selected",
+            marker=dict(symbol="circle-open", size=list(sel["size_px"] + 8), sizemode="diameter",
+                        color=theme.INK if theme.is_modern() else "black", line=dict(width=2)),
+        ))
+
+    fig = go.Figure(traces)
+    log_axes = {
+        "x": _scatter_log_axis([t.x for t in fig.data], xi["label"], xi["log"]),
+        "y": _scatter_log_axis([t.y for t in fig.data], yi["label"], yi["log"]),
+    }
+    notes = ["latest available data" if year == "latest" else str(year), f"{len(df)} countries"]
+    if size_i:
+        notes.append(f"dot size: {size_i['short'].lower()}")
+    bottom_legend = len(traces) > 1 and not colour_i
+    fig.update_layout(
+        title=dict(text=f"{title}<br><span style='font-size:12px'>{' · '.join(notes)}</span>"),
+        xaxis_title=log_axes["x"]["title"],
+        yaxis_title=log_axes["y"]["title"],
+        hoverlabel=HOVERLABEL,
+        height=640,
+        margin=dict(l=60, r=30, t=90, b=150 if (bottom_legend or colour_i) else 70),
+        showlegend=bottom_legend,
+        legend=dict(orientation="h", yref="container", y=0.02, yanchor="bottom", x=0.5, xanchor="center", itemsizing="constant",
+                    title=dict(text=LAB_GROUPINGS.get(colour_key, ""), side="top center")),
+        meta={"log_axes": log_axes},
+    )
+    for axis, spec in log_axes.items():
+        if spec["on"]:
+            _apply_scatter_log(fig, axis, spec)
+    return fig
+
+
+_LAB_FIRST_YEAR = 1990
+_LAB_FILL_YEARS = 3          # carry a country's last value forward at most this many years
+_LAB_MIN_COVERAGE = 0.5      # slider covers years where >= this share of the best year's countries have data
+
+
+def _lab_panel(key, codes):
+    """economy x year table of one indicator for `codes`: gaps between two known years
+    are interpolated and the last value is carried forward a few years, so dots don't
+    blink in and out of the animation."""
+    ind = LAB_INDICATORS[key]
+    data = data_cache.get_series(ind["code"], ind["db"]).dropna(subset=["value"])
+    data = data[data["economy"].isin(codes) & (data["year"] >= _LAB_FIRST_YEAR)]
+    wide = data.pivot(index="economy", columns="year", values="value")
+    if wide.empty:
+        return wide
+    wide = wide.reindex(columns=range(int(wide.columns.min()), int(wide.columns.max()) + 1))
+    return wide.interpolate(axis=1, limit_area="inside").ffill(axis=1, limit=_LAB_FILL_YEARS)
+
+
+def lab_animation(x_key, y_key, size_key=None, colour_key=None, countries=None):
+    """The Lab scatter over time: one animation frame per year, a year slider and a play
+    button. Everything is sent at once, so moving the slider never waits for the server;
+    each dot keeps its country's id, so it glides between years instead of blinking."""
+    xi, yi = LAB_INDICATORS[x_key], LAB_INDICATORS[y_key]
+    size_i, colour_i = LAB_INDICATORS.get(size_key), LAB_INDICATORS.get(colour_key)
+    title = f"{yi['short']} vs {xi['short']}"
+    try:
+        eco = data_cache.get_economies()
+        codes = eco.index[~eco["aggregate"]]
+        px_, py_ = _lab_panel(x_key, codes), _lab_panel(y_key, codes)
+        psize = _lab_panel(size_key, codes) if size_i else None
+        pcol = _lab_panel(colour_key, codes) if colour_i else None
+    except (data_cache.WorldBankAPIError, requests.RequestException, ValueError, KeyError):
+        return _empty_figure(title=title, message="Unable to load data right now", height=700)
+
+    years = sorted(set(px_.columns) & set(py_.columns)) if not (px_.empty or py_.empty) else []
+    counts = {y: int((px_[y].notna() & py_[y].notna()).sum()) for y in years}
+    best = max(counts.values(), default=0)
+    years = [y for y in years if best and counts[y] >= _LAB_MIN_COVERAGE * best]
+    if not years:
+        return _empty_figure(title=title, message="Not enough data over time for these two indicators", height=700)
+    years = list(range(years[0], years[-1] + 1))
+
+    names = eco["name"]
+    region = eco["region"].replace(_REGION_SHORT) if "region" in eco.columns else pd.Series("Unknown", index=eco.index)
+    income = eco["income"] if "income" in eco.columns else pd.Series("Unknown", index=eco.index)
+    selected_codes = {code for c in _normalize_countries(countries) if (code := _country_to_alpha3(c))}
+    modern = theme.is_modern()
+
+    # Scales fixed over all years, so a dot's size and colour mean the same in every frame
+    size_max = float(np.nanmax(psize.clip(lower=0).values)) if psize is not None and psize.notna().any().any() else None
+    colour_kw, colour_fn, colorbar = {}, None, None
+    if pcol is not None and pcol.notna().any().any():
+        all_c = pcol.stack().dropna()
+        colorbar = dict(title=dict(text=colour_i["short"], side="right", font=dict(size=12)),
+                        thickness=12, len=0.75, x=1.02)
+        colour_kw["colorscale"] = theme.SEQUENTIAL if modern else "Viridis"
+        log_scale = _log_scale(all_c) if colour_i["log"] and (all_c > 0).all() else None
+        if log_scale:
+            colour_fn = lambda v: log_scale["transform"](v)
+            colorbar.update(tickvals=log_scale["tickvals"], ticktext=log_scale["ticktext"])
+            tv = log_scale["transform"](all_c)
+            colour_kw.update(cmin=float(np.min(tv)), cmax=float(np.max(tv)))
+        else:
+            colour_fn = lambda v: v
+            colour_kw.update(cmin=float(all_c.quantile(0.02)), cmax=float(all_c.quantile(0.98)))
+
+    fmt = lambda v: "–" if pd.isna(v) else _short_number(v)
+    hover = f"<b>%{{text}}</b><br>{xi['short']}: %{{customdata[0]}}<br>{yi['short']}: %{{customdata[1]}}"
+    if size_i:
+        hover += f"<br>{size_i['short']}: %{{customdata[2]}}"
+    if colour_i:
+        hover += f"<br>{colour_i['short']}: %{{customdata[3]}}"
+    elif colour_key in LAB_GROUPINGS:
+        hover += f"<br>{LAB_GROUPINGS[colour_key]}: %{{customdata[3]}}"
+    hover += "<extra></extra>"
+
+    def year_frame(y):
+        df = pd.DataFrame({"x": px_[y], "y": py_[y]}).dropna()
+        df["name"] = names.reindex(df.index)
+        df["region"], df["income"] = region.reindex(df.index).fillna("Unknown"), income.reindex(df.index).fillna("Unknown")
+        df["size_val"] = psize[y].reindex(df.index) if psize is not None and y in psize.columns else np.nan
+        df["size_px"] = ((7 + 38 * np.sqrt(df["size_val"].clip(lower=0) / size_max)).fillna(5) if size_max else 10.0)
+        df["colour_val"] = pcol[y].reindex(df.index) if pcol is not None and y in pcol.columns else np.nan
+        extra = df[colour_key] if colour_key in LAB_GROUPINGS else df["colour_val"].map(fmt)
+        df["custom"] = list(zip(df["x"].map(fmt), df["y"].map(fmt), df["size_val"].map(fmt), extra))
+        # Positions only need ~4 significant digits (hover shows the real values): halves the download
+        sig4 = lambda s: s.map(lambda v: float(f"{v:.4g}"))
+        df["x"], df["y"] = sig4(df["x"]), sig4(df["y"])
+        df["size_px"] = df["size_px"].round(1)
+        df["colour_val"] = df["colour_val"].map(lambda v: v if pd.isna(v) else float(f"{v:.4g}"))
+        return df.sort_values("size_px", ascending=False)
+
+    frames_df = {y: year_frame(y) for y in years}
+    everyone = pd.concat(frames_df.values())
+
+    # Trace layout, identical in every frame (Plotly animates trace by trace)
+    if colour_key == "region":
+        groups = [(g, (lambda d, g=g: d[d["region"] == g]), {}) for g in sorted(everyone["region"].unique())]
+    elif colour_key == "income":
+        present = set(everyone["income"])
+        order = [g for g in _INCOME_ORDER if g in present] + sorted(present - set(_INCOME_ORDER))
+        groups = [(g, (lambda d, g=g: d[d["income"] == g]),
+                   {"color": _INCOME_COLORS[_INCOME_ORDER.index(g)] if g in _INCOME_ORDER else "#b8bcc4"}) for g in order]
+    elif colour_fn:
+        groups = [(colour_i["short"], lambda d: d[d["colour_val"].notna()], "scale"),
+                  (f"No data: {colour_i['short']}", lambda d: d[d["colour_val"].isna()], {"color": "#b8bcc4"})]
+    else:
+        groups = [("Countries", lambda d: d, {"color": theme.ORANGE} if modern else {})]
+
+    def traces_for(y):
+        df = frames_df[y]
+        out = []
+        for name, pick, style in groups:
+            sub = pick(df)
+            marker = dict(size=list(sub["size_px"]), sizemode="diameter", opacity=0.8, line=dict(width=0.6, color="white"))
+            if style == "scale":
+                marker.update(color=list(colour_fn(sub["colour_val"])), colorbar=colorbar, **colour_kw)
+            else:
+                marker.update(style)
+            out.append(go.Scatter(x=list(sub["x"]), y=list(sub["y"]), ids=list(sub.index), text=list(sub["name"]),
+                                  customdata=list(sub["custom"]), mode="markers", name=name,
+                                  hovertemplate=hover, marker=marker))
+        sel = df[df.index.isin(selected_codes)]
+        out.append(go.Scatter(x=list(sel["x"]), y=list(sel["y"]), ids=list(sel.index), text=list(sel["name"]),
+                              mode="markers+text", textposition="top center", textfont=dict(size=12),
+                              hoverinfo="skip", showlegend=False, name="Selected",
+                              marker=dict(symbol="circle-open", size=list(sel["size_px"] + 8), sizemode="diameter",
+                                          color=theme.INK if modern else "black", line=dict(width=2))))
+        return out
+
+    last = years[-1]
+    fig = go.Figure(data=traces_for(last), frames=[go.Frame(name=str(y), data=traces_for(y)) for y in years])
+
+    log_axes = {
+        "x": _scatter_log_axis([everyone["x"]], xi["label"], xi["log"], animated=True),
+        "y": _scatter_log_axis([everyone["y"]], yi["label"], yi["log"], animated=True),
+    }
+    accent = theme.ORANGE if modern else "orange"
+    step_args = lambda y, ms: [[str(y)], dict(mode="immediate", frame=dict(duration=ms, redraw=False),
+                                               transition=dict(duration=ms, easing="cubic-in-out"))]
+    notes = [f"{years[0]}–{last}", "gaps filled from neighbouring years"]
+    if size_i:
+        notes.append(f"dot size: {size_i['short'].lower()}")
+    show_legend = len(groups) > 1 and not colour_fn
+    fig.update_layout(
+        title=dict(text=f"{title}<br><span style='font-size:12px'>{' · '.join(notes)}</span>"),
+        xaxis=dict(title=log_axes["x"]["title"], range=log_axes["x"].get("range_linear"), autorange=False),
+        yaxis=dict(title=log_axes["y"]["title"], range=log_axes["y"].get("range_linear"), autorange=False),
+        hoverlabel=HOVERLABEL,
+        height=760 if show_legend else 680,
+        # bottom, top to bottom: x axis title, play button + year slider, legend
+        margin=dict(l=60, r=40, t=80, b=240 if show_legend else 150),
+        showlegend=show_legend,
+        legend=dict(orientation="h", x=0.5, xanchor="center", yref="container", y=0.01, yanchor="bottom",
+                    itemsizing="constant", title=dict(text=LAB_GROUPINGS.get(colour_key, "") + ":  ", side="left")),
+        meta={"log_axes": log_axes},
+        updatemenus=[dict(
+            type="buttons", direction="left", showactive=False, x=0.08, xanchor="right", y=0, yanchor="top",
+            pad=dict(r=10, t=78), bgcolor="white", bordercolor="#d6cfc4", font=dict(size=12),
+            buttons=[
+                dict(label="▶ Play", method="animate",
+                     args=[None, dict(frame=dict(duration=700, redraw=False), fromcurrent=True,
+                                      transition=dict(duration=600, easing="cubic-in-out"))]),
+                dict(label="❚❚", method="animate",
+                     args=[[None], dict(mode="immediate", frame=dict(duration=0, redraw=False), transition=dict(duration=0))]),
+            ],
+        )],
+        sliders=[dict(
+            active=len(years) - 1, x=0.1, xanchor="left", y=0, yanchor="top", len=0.9, pad=dict(t=70, b=10),
+            currentvalue=dict(prefix="Year: ", font=dict(size=15, color=theme.INK if modern else "#444"), xanchor="left"),
+            # tick labels hidden (35 years don't fit); the big "Year: ..." readout names the current one
+            activebgcolor=accent, bordercolor="#d6cfc4", bgcolor="#f3eee7", tickcolor="#8a8f98",
+            font=dict(size=10, color="rgba(0,0,0,0)"),
+            transition=dict(duration=300, easing="cubic-in-out"),
+            steps=[dict(label=str(y), value=str(y),
+                        method="animate", args=step_args(y, 300)) for y in years],
+        )],
+    )
+    for axis, spec in log_axes.items():
+        if spec["on"]:
+            _apply_scatter_log(fig, axis, spec)
+    return fig

@@ -230,13 +230,15 @@ def _country_list():
 
 
 def download_economies():
-    """Download economy metadata (names + aggregate flag)."""
+    """Download economy metadata (names, aggregate flag, region and income group)."""
     global _countries_raw
     _countries_raw = _fetch_countries()
     eco = pd.DataFrame(
         {
             "name": [c["name"] for c in _countries_raw],
             "aggregate": [c["region"]["value"] == "Aggregates" for c in _countries_raw],
+            "region": [c["region"]["value"].strip() for c in _countries_raw],
+            "income": [c["incomeLevel"]["value"].strip() for c in _countries_raw],
         },
         index=pd.Index([c["id"] for c in _countries_raw], name="economy"),
     )
@@ -467,8 +469,15 @@ def download_external(series):
 
 
 def get_economies():
-    """DataFrame indexed by economy code with columns name, aggregate."""
-    return _load(ECONOMIES_KEY, download_economies)
+    """DataFrame indexed by economy code with columns name, aggregate, region, income."""
+    eco = _load(ECONOMIES_KEY, download_economies)
+    if "region" not in eco.columns:
+        # Cached before region and income group were stored: fetch the metadata again once
+        try:
+            eco = download_economies()
+        except (WorldBankAPIError, requests.RequestException, ValueError):
+            log.warning("Could not refresh economy metadata; region and income group unavailable")
+    return eco
 
 
 def _age_days(manifest, key):

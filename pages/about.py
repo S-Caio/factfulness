@@ -29,7 +29,7 @@ layout = html.Div([
             html.H2("About Factfulness Dashboard", className="display-3", style = {"margin-right" : "1.5%", "font-size" : "2.7rem"}),
             html.Hr(className="my-2"),
             html.P(["This website was inspired by the late ", html.A("Hans Rosling", href = "https://en.wikipedia.org/wiki/Hans_Rosling"), 
-            ", a Swedish academic and author of the book ", html.I("Factfulness."), "In ", html.I("Factfulness"), 
+            ", a Swedish academic and author of the book ", html.I("Factfulness."), " In the book", 
             " Rosling shows us that the world is often doing much better than we think. In fact, people across the world are usually as bad at chimps when it comes to guessing data regarding development. Through his clever use of data, he posed the main lesson of the book, which is that the world far from perfect, in fact it is terrible in many places of the Earth, but we tremendous progress has been made.",
             html.Br(), html.Br(),
             "Factfulness Dashboard has a simple premise, much like Rosling's book. It is simply a display of data, which highlights how times series have changed in recent years in the various countries inside the World Bank database. Importantly, this is not a purely optimistic project. I have not manipulated the data to give a rosier view of the world (just look at the overweight metrics or the entire climate section for proof), but I can confidently say that my worldview has become more positive after testing and tinkering with the website, and I hope yours will too.",

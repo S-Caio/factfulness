@@ -15,7 +15,7 @@ import dash_daq as daq
 from datetime import datetime
 from plotly.subplots import make_subplots
 import world_trade_data as wits
-from plotting import wb_scatter, hist, world_bank_plot, abs_change, abs_change_scatter, map, indicator_plot, indicator_header, indicator_extra, indicator_row, log_toggle, controls_row
+from plotting import wb_scatter, hist, world_bank_plot, abs_change, abs_change_scatter, map, indicator_plot, indicator_header, indicator_extra, indicator_row, log_toggle, controls_row, section_tabs
 from plotting import wgi_years, wgi_bars, wgi_table, WGI_DIMENSIONS, wbl_bars, wbl_table
 
 
@@ -50,12 +50,7 @@ WGI_DEFAULT_YEARS = [y for y in (WGI_YEARS[0] - 10, WGI_YEARS[0]) if y in WGI_YE
 
 
 layout = html.Div([
-    html.Div([
-        html.Div(dcc.Link("Health", href="/", style={"text-decoration" : "none"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%"}),
-        html.Div(dcc.Link("Economy", href = dash.page_registry['pages.economy']['path'], style={"text-decoration" : "none"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%"}),
-        html.Div(dcc.Link("Social", href= "/social", style={"text-decoration" : "none", "color" : "white"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%",  "background-color" : "orange"}),
-        html.Div(dcc.Link("Environment", href="/environment", style={"text-decoration" : "none"}), style={"font-family" : "Verdana, Arial", "border" : "1px solid black", "width" : "25%", "text-align" : "center", "padding" : "1%"}),
-    ], style = {"width" : "100%", "display" : "flex", "flex_direction" : "row", "height" : "25%"}),
+    section_tabs("Social"),
     html.Br(),
     html.Br(),
     html.H1("Education", style = {"font-family" : "Verdana, Arial", "color" : "navy"}),
