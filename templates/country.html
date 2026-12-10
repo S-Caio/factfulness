@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ country }}</title>
+    <link rel="icon" href="https://factfulnessquiz.com/wp-content/uploads/2020/03/factfulness-favicon-1024rounded-150x150.png">
+    <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+    <ul>
+        <li><a href="/"><h2 class="title">Factfulness <br> Dashboard</h2></a></li>
+        <li style="float:right;">
+            <form action="/country" method="get">
+            <select name="country" class="small_select" style="margin-top: 12%;">
+                <option disabled selected>Country or country group</option>
+                {% for country in countries %}
+                    <option value="{{ country }}">{{ country }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" style="background-color: orange; color: white; border-radius: 100%; border: 1px solid orange;">></button>
+            </form>
+        </li>
+      </ul>
+
+    <div style="padding: 2%; display: inline-block;">
+        <h1 style="text-align: left;">{{ country}}<br> <h4 style="text-align: left;">Region : {{ country_region }}</h4></h1>
+    </div>
+    <br>
+    </center>
+    <br>
+    <div class="btn-group" style="width:100%">
+        <button style="width:25%" class="button-selected">Health</button>
+        <button style="width:25%" class="btn-group-button">Economy</button>
+        <button style="width:25%" class="btn-group-button">Social</button>
+        <button style="width:25%" class="btn-group-button">Environment</button>
+    </div>
+
+    <center><div class="container">
+        <center><div class="row">
+            <div class="column">
+                <div class="data-box">
+                    <div class="graph_div">
+                        <div id='chart' class='chart'”></div>
+                    </div>
+                    <br>
+                    <div>
+                        <center><table class="box-text">
+                            <tr>
+                                <td>{{ diff_mort_20 }}% <br> <span style="text-align: center; font-size: medium;">Change in last 20 years</span></td>
+                                <td>{{ diff_mort_10 }}% <br> <span style="text-align: center; font-size: medium;">Change in last 10 years</span></td>
+                                <td>{{ diff_mort_5 }}% <br> <span style="text-align: center; font-size: medium;">Change in last 5 years</span></td>
+                            </tr>
+                        </table></center>
+                        <br>
+                    </div>
+                </div>
+            </div>
+
+            <div class="column">
+                <div class="data-box-small" style="margin-top: 2%;">
+                    <h3>Percentage of children with measles vaccine</h3>
+                    <center><div class="graph_div">
+                        <div id='chart3' class='chart'”></div>
+                    </div></center>
+                    <br>
+                </div>
+
+                <div class="data-box-small">
+                    <h3>Percentage of one-year-old children with Hepatitis B vaccine</h3>
+                    <center><div class="graph_div">
+                        <div id='chart4' class='chart'”></div>
+                    </div></center>
+                    <br>
+                </div>
+            </div>
+        </div></center>
+    </div>
+    <div class="row">
+        <div class="column">
+            <div class="data-box">
+                <div class="graph_div">
+                    <div id='chart2' class='chart'”></div>
+                </div>
+                <br>
+                <div>
+                    <center><table class="box-text">
+                        <tr>
+                            <td>{{ diff_life_20 }}yrs <br> <span style="text-align: center; font-size: medium;">Change in last 20 years</span></td>
+                            <td>{{ diff_life_10 }}yrs <br> <span style="text-align: center; font-size: medium;">Change in last 10 years</span></td>
+                            <td>{{ diff_life_5 }}yrs <br> <span style="text-align: center; font-size: medium;">Change in last 5 years</span></td>
+                        </tr>
+                    </table></center>
+                    <br>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="column">
+            <div class="data-box">
+                <div class="graph_div">
+                    <div id='chart6' class='chart'”></div>
+                </div>
+                <br>
+                <div>
+                    <center><table class="box-text">
+                        <tr>
+                            <td>{{ diff_undernourished_19 }}% points <br> <span style="text-align: center; font-size: medium;">Change in last 20 years</span></td>
+                            <td>{{ diff_undernourished_10 }}% points <br> <span style="text-align: center; font-size: medium;">Change in last 10 years</span></td>
+                            <td>{{ diff_undernourished_5 }}% points <br> <span style="text-align: center; font-size: medium;">Change in last 5 years</span></td>
+                        </tr>
+                    </table></center>
+                    <br>
+                </div>
+            </div>
+        </div>
+
+        <div class="column">
+            <div class="data-box">
+                <div class="graph_div">
+                    <div id='chart5' class='chart'”></div>
+                </div>
+                <br>
+                <div>
+                    <center><table class="box-text">
+                        <tr>
+                            <td>{{ diff_overweight_19 }}% points <br> <span style="text-align: center; font-size: medium;">Change in last 20 years</span></td>
+                            <td>{{ diff_overweight_10 }}% points <br> <span style="text-align: center; font-size: medium;">Change in last 10 years</span></td>
+                            <td>{{ diff_overweight_5 }}% points <br> <span style="text-align: center; font-size: medium;">Change in last 5 years</span></td>
+                        </tr>
+                    </table></center>
+                    <br>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    </center>
+</body>
+<script src='https://cdn.plot.ly/plotly-latest.min.js'></script>
+<script>
+    var graphs = {{mort_JSON | safe}};
+    Plotly.plot('chart',graphs,{responsive: true});
+
+    var graphs2 = {{life_exp_JSON | safe}};
+    Plotly.plot('chart2',graphs2,{responsive: true});
+
+    var graphs3 = {{measles_JSON | safe}};
+    Plotly.plot('chart3',graphs3,{responsive: true});
+
+    var graphs4 = {{hepb_JSON | safe}};
+    Plotly.plot('chart4',graphs4,{responsive: true});
+
+    var graphs5 = {{overweight_JSON | safe}};
+    Plotly.plot('chart5',graphs5,{responsive: true});
+
+    var graphs6 = {{undernourished_JSON | safe}};
+    Plotly.plot('chart6',graphs6,{responsive: true});
+</script>
+</html>

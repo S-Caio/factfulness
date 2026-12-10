@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Factfulness Dash</title>
+    <link rel="icon" href="https://factfulnessquiz.com/wp-content/uploads/2020/03/factfulness-favicon-1024rounded-150x150.png">
+    <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+        <h1 class="title">Factfulness<br>Dashboard</h1>
+        <h4>Hello and welcome to the factulness dashboard, where you can use data to see what is <i>really</i> going on in the world.</h4>
+        <br>
+        <center><h2>Search for country or group</h2>
+             <form action="/country" method="get">
+                <select name="country" class="small_select">
+                    <option disabled selected>Country or country group</option>
+                    {% for country in countries %}
+                        <option value="{{ country }}">{{ country }}</option>
+                    {% endfor %}
+                </select>
+
+                <div>
+                    Compare to other countries (optional): <br><br>
+                    <div style="display: inline-block; font-family: 'Neue Montreal Light';">
+                        <select name="country_2" class="small_select">
+                            <option disabled selected>Country or country group</option>
+                            {% for country in countries %}
+                                <option value="{{ country }}">{{ country }}</option>
+                            {% endfor %}
+                        </select>
+                        <br>
+                        <select name="country_3" id="country_select">
+                            <option disabled selected>Country or country group</option>
+                            {% for country in countries %}
+                                <option value="{{ country }}">{{ country }}</option>
+                            {% endfor %}
+                        </select>
+
+                    </div>
+                </div>
+                <br>
+                <button type="submit" class="submit">Analyse country</button></center>
+                <h4>Or look at the World at large <a href="#container">below</a></h4>
+             </form>
+        </center>
+        <center><div class="container">
+            <div class="data-box">
+                <div class="graph_div">
+                    <div id='chart' class='chart'”></div>
+                </div>
+                <br>
+                <div>
+                    <center><table class="box-text">
+                        <tr>
+                            <td>{{ diff }}% <br> <span style="text-align: center; font-size: medium;">Change in last 20 years</span></td>
+                            <td>{{ diff_10 }}% <br> <span style="text-align: center; font-size: medium;">Change in last 10 years</span></td>
+                            <td>{{ diff_5 }}% <br> <span style="text-align: center; font-size: medium;">Change in last 5 years</span></td>
+                        </tr>
+                    </table></center>
+                    <br>
+                </div>
+            </div>
+
+            <div class="data-box">
+                <div class="graph_div">
+                    <div id='chart2' class="chart"></div>
+                </div>
+                <br>
+                <div>
+                    <center><table class="box-text">
+                        <tr>
+                            <td>{{ diff_exp }}% <br> <span style="text-align: center; font-size: medium;">Change in last 20 years</span></td>
+                            <td>{{ diff_10_exp }}% <br> <span style="text-align: center; font-size: medium;">Change in last 10 years</span></td>
+                            <td>{{ diff_5_exp }}% <br> <span style="text-align: center; font-size: medium;">Change in last 5 years</span></td>
+                        </tr>
+                    </table></center>
+                    <br>
+                </div>
+            </div>
+        </div></center>
+</body>
+<script src='https://cdn.plot.ly/plotly-latest.min.js'></script>
+<script type='text/javascript'>
+  var graphs = {{graph1 | safe}};
+  Plotly.plot('chart',graphs,{responsive: true});
+
+  var graphs2 = {{graph2 | safe}};
+  Plotly.plot('chart2',graphs2,{responsive: true});
+</script>
+</html>
