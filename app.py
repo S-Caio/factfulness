@@ -2,9 +2,6 @@ import dash
 from dash import Dash, dcc, html, Input, Output, callback, State, no_update, ALL, MATCH
 import numpy as np
 import pandas as pd
-import seaborn as sns
-import matplotlib.pyplot as plt
-import wbgapi as wb
 import plotly.express as px 
 import plotly.graph_objects as go
 import pycountry

@@ -3,9 +3,6 @@ from dash import Dash, dcc, html, Input, Output, callback, dcc
 import numpy as np
 from scipy.stats import gmean
 import pandas as pd
-import seaborn as sns
-import matplotlib.pyplot as plt
-import wbgapi as wb
 import world_bank_data as wbd
 import plotly.express as px 
 import plotly.graph_objects as go
