@@ -17,6 +17,7 @@ import io
 import json
 import logging
 import os
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -30,7 +31,9 @@ API_BASE = "https://api.worldbank.org/v2"
 PER_PAGE = 20000   # ~one request per indicator (~17.5k rows); the API rejects larger pages
 TIMEOUT = 120
 
-CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_cache")
+# On Fly.io WB_CACHE_DIR points at a persistent volume (see fly.toml); locally it is unset.
+CACHE_DIR = os.environ.get("WB_CACHE_DIR") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "data_cache")
 MANIFEST_PATH = os.path.join(CACHE_DIR, "manifest.json")
 ECONOMIES_KEY = "__economies__"
 DEFAULT_MAX_AGE_DAYS = float(os.environ.get("WB_CACHE_MAX_AGE_DAYS", 30))
@@ -509,7 +512,9 @@ def refresh_all(max_age_days=DEFAULT_MAX_AGE_DAYS, force=False):
     log.info("World Bank cache refresh finished")
 
 
-LOCK_PATH = os.path.join(CACHE_DIR, "refresh.lock")
+# Kept outside CACHE_DIR: on a persistent volume, a lock left by a killed process
+# would survive the restart and block the next refresh until it expires.
+LOCK_PATH = os.path.join(tempfile.gettempdir(), "wb_cache_refresh.lock")
 LOCK_STALE_SECONDS = 3600
 
 
