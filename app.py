@@ -111,7 +111,7 @@ def classic_layout():
     html.Br(),
     html.Footer([
         html.Center([
-        html.P("All data comes from the World Bank", style={"color" : "white", "font-family" : 'Verdana, Arial', "text-align" : "center"}),
+        html.P("Data comes from the World Bank, the IMF, the OECD and Brazil's Tesouro Nacional",style={"color" : "white", "font-family" : 'Verdana, Arial', "text-align" : "center"}),
         html.P(f"Made by Caio Simon", style={"color" : "white", "font-family" : 'Verdana, Arial',"text-align" : "center"}),
         html.P([html.A("Email", href="mailto:cs67685@student.uni-lj.si"),"      ", html.A("LinkedIn", href = "https://www.linkedin.com/in/caio-simon-109732231/")], style={"color" : "white", "font-family" : 'Verdana, Arial', "text-align" : "center"}),
     ])
@@ -155,9 +155,9 @@ def modern_layout():
         html.Main(dash.page_container, className="fx-container fx-main"),
 
         html.Footer(html.Div([
-            html.Span("Data: World Bank"),
+            html.Span("Data: World Bank, IMF, OECD, Tesouro Nacional"),
             html.Span("Made by Caio Simon"),
-            html.A("Email", href="mailto:caio.simon@student.uva.nl"),
+            html.A("Email", href="mailto:cs67685@student.uni-lj.si"),
             html.A("LinkedIn", href="https://www.linkedin.com/in/caio-simon-109732231/"),
         ], className="fx-container fx-footer-inner"), className="fx-footer"),
     ], className="fx-modern")
