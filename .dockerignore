@@ -1,2 +1,7 @@
 fly.toml
 .git
+__pycache__
+*.ipynb
+.ipynb_checkpoints
+flask_session
+old_app.py

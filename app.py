@@ -20,6 +20,7 @@ from plotting import wb_scatter, hist, world_bank_plot, abs_change, abs_change_s
 
 # Configure app
 app = Dash(__name__, use_pages = True)
+server = app.server  # Flask instance, used by gunicorn (app:server)
 
 # Refresh stale World Bank data (older than WB_CACHE_MAX_AGE_DAYS, default 7) in the background
 _cache_log = logging.getLogger("data_cache")
